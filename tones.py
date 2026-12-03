@@ -162,3 +162,48 @@ BASS_LIBRARY = {
 for patches in BASS_LIBRARY.values():
     PRESETS.update(patches)
 LIBRARIES = {"Guitar": PRESET_FAMILIES, "Bass": BASS_LIBRARY}
+
+# Count from the fretboard end of the switch, as shown in Guitar Desk.
+STRAT_POSITIONS = {
+    1: "neck pickup, all the way toward the fretboard",
+    2: "neck + middle, one click from the neck end",
+    3: "middle pickup, center click",
+    4: "middle + bridge, one click from the bridge end",
+    5: "bridge pickup, all the way toward the bridge",
+}
+GUITAR_PICKUPS = {
+    "Clear electric": 2, "Direct Strat": 1, "Even clean": 2,
+    "Fusion clean": 1, "Hollow jazz": 1, "Chorus fusion": 2,
+    "Acoustic studio": 2, "Dreadnought strum": 3, "Concert steel": 4,
+    "Parlor blues": 3, "Fingerstyle room": 2, "Nylon-style fingerpick": 1,
+    "Glass rhythm": 4, "Disco chops": 4, "Reggae skank": 3,
+    "Post-punk chorus": 4, "Country slapback": 5, "Indie crunch": 5,
+    "Classic heavy": 5, "Thrash rhythm": 5, "Doom stack": 1,
+    "Death metal grind": 5, "Progressive chug": 5, "Black metal tremolo": 5,
+    "Melodic metal lead": 1, "Edge of breakup": 2, "Wide lead": 1, "Tape echo": 3,
+}
+BASS_PICKUPS = {
+    "Direct bass": "balance both pickups", "Session fingerstyle": "favor the neck pickup",
+    "Five-string clarity": "favor the bridge pickup", "Fretless singing lead": "favor the bridge pickup",
+    "Flatwound soul": "use the neck pickup", "Walking quartet": "favor the neck pickup",
+    "Neo-soul pocket": "favor the neck pickup", "Muted thumb": "use the neck pickup",
+    "Slap and pop": "balance both pickups", "Disco octaves": "balance both pickups",
+    "Finger funk": "favor the bridge pickup", "Chic chorus": "balance both pickups",
+    "Pick-driven punk": "favor the neck pickup", "Tube rock": "favor the neck pickup",
+    "Garage fuzz": "favor the bridge pickup", "Post-punk pulse": "favor the bridge pickup",
+    "Modern metal clank": "favor the bridge pickup", "Doom bass": "favor the neck pickup",
+    "Thrash pick": "favor the bridge pickup", "Prog articulation": "balance both pickups",
+    "Roots dub": "use the neck pickup", "Tape dub": "favor the neck pickup",
+    "Ambient harmonics": "favor the bridge pickup", "Chorus ballad": "balance both pickups",
+}
+
+
+def tone_tooltip(instrument, name, factory):
+    description = PRESETS[name][0] if factory else "Saved personal tone"
+    if instrument == "Guitar":
+        position = GUITAR_PICKUPS[name] if factory else 2
+        hint = f"Try position {position} ({STRAT_POSITIONS[position]})."
+    else:
+        blend = BASS_PICKUPS[name] if factory else "balance both pickups"
+        hint = f"With two pickups, {blend}."
+    return f"{description}\n{hint}"

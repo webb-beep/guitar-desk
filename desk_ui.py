@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from audio_engine import AudioEngine
-from tones import DEFAULT, GROUPS, LIBRARIES, PRESETS
+from tones import DEFAULT, GROUPS, LIBRARIES, PRESETS, tone_tooltip
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("GUITAR_DESK_DATA", ROOT))
@@ -522,7 +522,7 @@ class Studio(QMainWindow):
                 entry=QListWidgetItem(name)
                 entry.setData(Qt.ItemDataRole.UserRole,(origin,name))
                 entry.setData(Qt.ItemDataRole.UserRole + 1, family)
-                entry.setToolTip(PRESETS[name][0] if origin=="factory" else "Saved personal tone")
+                entry.setToolTip(tone_tooltip(self.instrument, name, origin == "factory"))
                 self.selection.addItem(entry)
                 self.rows[origin,name]=entry
         self.family_filter.setCurrentIndex(max(0,self.family_filter.findData(current_family)))
@@ -608,6 +608,9 @@ class Studio(QMainWindow):
         if direct:
             desc = "Line In with Master volume only. Select a tone to hear effects."
         self.description.setText(desc)
+        tip = self.rows[key].toolTip() if key in self.rows else ""
+        self.title.setToolTip(tip if not direct else "")
+        self.description.setToolTip(tip if not direct else "")
         self.stack.setEnabled(not self.dry.isChecked())
 
     def save_tone(self):
