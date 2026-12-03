@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+last-tone.json
+monitor-settings.json
+personal-tones.json
+packaging/GuitarDesk.exe
+dist/
+
