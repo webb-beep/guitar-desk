@@ -97,7 +97,10 @@ class Tone:
         self.drive_level = 0.18 / math.tanh(0.18 * self.drive_gain)
         tightness = v.get("Tightness", 0) / 100
         cabinet = v.get("Cabinet", 0) / 100
-        self.drive_hp.cutoff_frequency_hz = 85 + 105 * tightness
+        if v.get("Instrument") == "Bass":
+            self.drive_hp.cutoff_frequency_hz = 28 + 32 * tightness
+        else:
+            self.drive_hp.cutoff_frequency_hz = 85 + 105 * tightness
         self.tight_shelf.gain_db = -8 * tightness
         open_cutoff = 7200 - 2700 * min(drive / 24, 1) if drive else 18000
         self.cab.cutoff_frequency_hz = open_cutoff * (3750 / open_cutoff) ** cabinet

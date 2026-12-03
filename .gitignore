@@ -4,6 +4,7 @@ __pycache__/
 last-tone.json
 monitor-settings.json
 personal-tones.json
+personal-bass-tones.json
+last-bass-tone.json
 packaging/GuitarDesk.exe
 dist/
-

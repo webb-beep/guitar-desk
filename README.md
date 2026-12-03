@@ -12,6 +12,10 @@ Click **Check for updates** to install changes published on the `main` branch. K
 
 Connect the amp’s headphone output to the computer’s line input. Start with the amp volume low. In Guitar Desk, select the physical guitar input and the headphones you want to use, then start monitoring. **Amp direct** lets you hear the incoming signal. Switch it off to play through a preset.
 
+## Find a tone
+
+Choose **Guitar** or **Bass** at the top of the tone library. Guitar opens by default, and the app remembers your instrument when you close it. Browse by family or type a sound such as “slap”, “fingerstyle” or “warm” in **Find a tone**. Each instrument keeps its own saved tones and last settings. Master volume carries across when you switch.
+
 ## Share guitar in Discord
 
 With a Wave:3 and Wave Link, include the SFX channel in MicrophoneFX and select **Wave Link MicrophoneFX** as Discord’s input. Turn on **Discord send** in Guitar Desk. The send includes your guitar effects and starts at **+6 dB**. Use the adjacent send level to balance guitar against voice for listeners. Choose **0 dB** for the headphone signal at its original level.

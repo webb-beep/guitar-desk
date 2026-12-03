@@ -11,13 +11,13 @@ from PySide6.QtCore import QPointF, QProcess, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractSlider, QApplication, QComboBox, QDialog, QDialogButtonBox, QFrame,
-    QGridLayout, QHBoxLayout, QInputDialog, QLabel, QListWidget,
+    QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QScrollArea,
     QSizePolicy, QSlider, QStackedWidget, QTabBar, QVBoxLayout, QWidget,
 )
 
 from audio_engine import AudioEngine
-from tones import DEFAULT, GROUPS, PRESETS, PRESET_FAMILIES
+from tones import DEFAULT, GROUPS, LIBRARIES, PRESETS
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("GUITAR_DESK_DATA", ROOT))
@@ -54,6 +54,8 @@ QListWidget:focus::item:selected { border: 1px solid #eff5db; }
 QTabBar::tab { background: #e5e9df; color: #4f6156; padding: 7px 18px; margin-right: 4px; border-radius: 6px; }
 QTabBar::tab:selected { background: #305c4c; color: white; }
 QTabBar::tab:hover:!selected { background: #d7e1d2; }
+QTabBar#instruments::tab { background: #285045; color: #e3ecdb; padding: 6px 10px; }
+QTabBar#instruments::tab:selected { background: #c5ddad; color: #193c32; font-weight: 600; }
 QComboBox, QLineEdit { padding: 6px 8px; background: #fff; border: 1px solid #cbd5c9; border-radius: 6px; }
 QComboBox QAbstractItemView { color: #223e33; background: #fff; selection-background-color: #d6e4cb; selection-color: #203c32; }
 QSlider::groove:horizontal { background: #dce4d7; height: 5px; border-radius: 2px; }
@@ -222,16 +224,10 @@ class Studio(QMainWindow):
         super().__init__()
         self.setWindowIcon(QIcon(str(ROOT / "guitar-desk.ico")))
         self.setWindowTitle("Guitar Desk")
-        self.current=validate(read_data(LAST))
-        self.custom={k:validate(v) for k,v in read_data(LIBRARY).items() if isinstance(k,str) and isinstance(v,dict)}
-        if LAST.is_file() and not LIBRARY.exists() and self.current != DEFAULT:
-            self.custom["Previous session"]=self.current.copy()
-            write_data(LIBRARY,self.custom)
-            self.current=DEFAULT.copy()
-        elif not LIBRARY.exists():
-            write_data(LIBRARY,self.custom)
-        self.engine=AudioEngine(self.current.copy())
         self.monitor_prefs=read_data(MONITOR_PREFS)
+        instrument = "Bass" if self.monitor_prefs.get("instrument") == "Bass" else "Guitar"
+        self.read_instrument(instrument)
+        self.engine=AudioEngine(self.current.copy())
         self.dials={}
         self.rows={}
         self.loading=False
@@ -273,6 +269,20 @@ class Studio(QMainWindow):
         left.setContentsMargins(14,18,14,14)
         left.setSpacing(8)
         left.addWidget(label("Tone library","railTitle"))
+        self.instrument_tabs = QTabBar()
+        self.instrument_tabs.setObjectName("instruments")
+        self.instrument_tabs.setDrawBase(False)
+        self.instrument_tabs.setAccessibleName("Instrument library")
+        for name in LIBRARIES:
+            self.instrument_tabs.addTab(name)
+        self.instrument_tabs.setCurrentIndex(list(LIBRARIES).index(instrument))
+        self.instrument_tabs.currentChanged.connect(self.switch_instrument)
+        left.addWidget(self.instrument_tabs)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Find a tone…")
+        self.search.setAccessibleName("Find a tone")
+        self.search.setClearButtonEnabled(True)
+        left.addWidget(self.search)
         self.family_filter=QComboBox()
         self.family_filter.setAccessibleName("Filter tone library")
         self.family_filter.setToolTip("Show tones from one family. Your playing tone stays active.")
@@ -280,10 +290,14 @@ class Studio(QMainWindow):
         self.selection=QListWidget()
         self.selection.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.family_filter.currentIndexChanged.connect(self.filter_library)
+        self.search.textChanged.connect(self.filter_library)
         self.selection.currentItemChanged.connect(self.select)
         self.selection.itemClicked.connect(lambda item: self.select(item,None) if self.dry.isChecked() else None)
         self.selection.setAccessibleName("Tone presets")
         left.addWidget(self.selection,1)
+        self.no_matches = label("No matching tones","railSave")
+        self.no_matches.setStyleSheet("color: #e3ecdb")
+        left.addWidget(self.no_matches)
         left.addWidget(button("Save tone as…","Save the current knob settings to your personal library.",self.save_tone,"railSave"))
 
         edit=QVBoxLayout()
@@ -389,7 +403,7 @@ class Studio(QMainWindow):
         grid.setHorizontalSpacing(15)
         grid.setVerticalSpacing(4)
         self.ports=[]
-        for col,name in enumerate(("Guitar input","Headphone output")):
+        for col,name in enumerate(("Instrument input","Headphone output")):
             grid.addWidget(label(name,"controlName"),0,col)
             combo=QComboBox()
             combo.setAccessibleName(name)
@@ -454,6 +468,30 @@ class Studio(QMainWindow):
         if all(c.currentIndex()>=0 for c in self.ports):
             QTimer.singleShot(0,self.start)
 
+    def read_instrument(self, name):
+        self.instrument = name
+        self.last_path = LAST if name == "Guitar" else DATA / "last-bass-tone.json"
+        self.library_path = LIBRARY if name == "Guitar" else DATA / "personal-bass-tones.json"
+        self.current = validate(read_data(self.last_path))
+        self.custom = {k:validate(v) for k,v in read_data(self.library_path).items() if isinstance(v,dict)}
+        if self.last_path.is_file() and not self.library_path.exists() and self.current != DEFAULT:
+            self.custom["Previous session"] = self.current.copy()
+            write_data(self.library_path, self.custom)
+            self.current = DEFAULT.copy()
+        elif not self.library_path.exists():
+            write_data(self.library_path, self.custom)
+
+    def switch_instrument(self, index):
+        name = self.instrument_tabs.tabText(index)
+        master = self.current["Master"]
+        write_data(self.last_path, self.current)
+        self.read_instrument(name)
+        self.monitor_prefs["instrument"] = name
+        self.family_filter.setCurrentIndex(0)
+        self.search.clear()
+        self.fill_library()
+        self.load(self.current | {"Master": master})
+
     def fill_library(self):
         self.selection.blockSignals(True)
         self.selection.clear()
@@ -462,9 +500,9 @@ class Studio(QMainWindow):
         self.family_filter.blockSignals(True)
         self.family_filter.clear()
         self.family_filter.addItem("All tones")
-        sections = [(family, "factory", names) for family, names in PRESET_FAMILIES.items()]
+        sections = [(family, "factory", names) for family, names in LIBRARIES[self.instrument].items()]
         if self.custom:
-            sections.append(("My tones", "user", self.custom))
+            sections.insert(0, ("My tones", "user", self.custom))
         for family, origin, names in sections:
             self.family_filter.addItem(family, family)
             heading=QListWidgetItem(family)
@@ -475,7 +513,7 @@ class Studio(QMainWindow):
             font.setPointSize(9)
             heading.setFont(font)
             self.selection.addItem(heading)
-            for name in names:
+            for name in sorted(names, key=str.casefold):
                 entry=QListWidgetItem(name)
                 entry.setData(Qt.ItemDataRole.UserRole,(origin,name))
                 entry.setData(Qt.ItemDataRole.UserRole + 1, family)
@@ -489,9 +527,20 @@ class Studio(QMainWindow):
 
     def filter_library(self):
         family=self.family_filter.currentData()
+        words=self.search.text().casefold().split()
+        visible_families=set()
+        for (origin, name), item in self.rows.items():
+            group=item.data(Qt.ItemDataRole.UserRole + 1)
+            haystack=f"{name} {group} {item.toolTip()}".casefold()
+            visible=(not family or family==group) and all(word in haystack for word in words)
+            item.setHidden(not visible)
+            if visible:
+                visible_families.add(group)
         for row in range(self.selection.count()):
             item=self.selection.item(row)
-            item.setHidden(bool(family) and item.data(Qt.ItemDataRole.UserRole + 1)!=family)
+            if item.data(Qt.ItemDataRole.UserRole) is None:
+                item.setHidden(item.text() not in visible_families)
+        self.no_matches.setVisible(not visible_families)
 
     def select(self,item,previous):
         if item and (key:=item.data(Qt.ItemDataRole.UserRole)):
@@ -537,7 +586,7 @@ class Studio(QMainWindow):
         read.setText(f"{prefix}{value:g}{'' if unit==':1' else ' '}{unit}")
 
     def publish(self):
-        self.engine.settings={**self.current,"Bypass":self.dry.isChecked()}
+        self.engine.settings={**self.current,"Bypass":self.dry.isChecked(),"Instrument":self.instrument}
         key=self.preset_name
         title=key[1] if key else "Custom tone"
         desc=PRESETS[key[1]][0] if key and key[0]=="factory" else "Personal settings"
@@ -562,11 +611,12 @@ class Studio(QMainWindow):
             return
         updated=self.custom|{name:self.current.copy()}
         try:
-            write_data(LIBRARY,updated)
+            write_data(self.library_path,updated)
         except OSError as e:
             QMessageBox.warning(self,"Could not save tone",str(e))
             return
         self.custom=updated
+        self.search.clear()
         self.fill_library()
         self.family_filter.setCurrentIndex(self.family_filter.findData("My tones"))
         self.load(self.current,("user",name))
@@ -788,7 +838,7 @@ class Studio(QMainWindow):
         self.timer.stop()
         self.engine.stop()
         try:
-            write_data(LAST,self.current)
+            write_data(self.last_path,self.current)
             write_data(MONITOR_PREFS,self.monitor_prefs)
         except OSError as e:
             QMessageBox.warning(self,"Could not save the last tone",str(e))

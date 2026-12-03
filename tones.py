@@ -119,3 +119,46 @@ PRESET_FAMILIES = {
               "Progressive chug", "Black metal tremolo", "Melodic metal lead"),
     "Drive & echo": ("Edge of breakup", "Wide lead", "Tape echo"),
 }
+
+# Bass patches are grouped where they are defined so new tones appear in the library.
+BASS_LIBRARY = {
+    "Clean & studio": {
+        "Direct bass": ("Dry, full-range bass with natural finger dynamics", {}),
+        "Session fingerstyle": ("Even fingerpicked notes with a little midrange definition", {"Ratio": 2.8, "Threshold": -23, "Attack": 22, "Release": 125, "Middle": 1.5, "Treble": -1}),
+        "Five-string clarity": ("Controlled lows and a clear edge for low B runs", {"Bass": -2, "Middle": 2, "Treble": 1, "Ratio": 2, "Threshold": -20, "Attack": 30}),
+        "Fretless singing lead": ("Singing mids, rounded attack and a small room", {"Middle": 3.5, "Treble": -2, "Chorus": 14, "Reverb": 5, "Room size": 24}),
+    },
+    "Soul & jazz": {
+        "Flatwound soul": ("Dark, even fingerstyle with a soft top end", {"Bass": 1, "Treble": -7, "Cabinet": 42, "Ratio": 3, "Threshold": -24, "Attack": 9}),
+        "Walking quartet": ("Woody mids and a short room for walking lines", {"Middle": 2, "Treble": -4, "Body": 15, "Reverb": 5, "Room size": 18}),
+        "Neo-soul pocket": ("Warm sustained lows with just a touch of movement", {"Bass": 2, "Treble": -2, "Ratio": 3, "Threshold": -26, "Release": 180, "Chorus": 9}),
+        "Muted thumb": ("A close, dry thump for palm-muted thumb picking", {"Bass": 2, "Treble": -9, "Cabinet": 60, "Ratio": 2.5, "Attack": 4}),
+    },
+    "Funk & dance": {
+        "Slap and pop": ("Scooped mids with a bright pop and a firm low end", {"Bass": 2, "Middle": -3, "Treble": 3.5, "Ratio": 3, "Attack": 25, "Release": 85}),
+        "Disco octaves": ("Defined octave jumps with a quick compressor release", {"Middle": 1.5, "Treble": 2, "Ratio": 3.5, "Threshold": -24, "Attack": 15, "Release": 62}),
+        "Finger funk": ("Mid-forward attack for syncopated sixteenths", {"Bass": -1, "Middle": 3, "Treble": 1, "Ratio": 2, "Attack": 32, "Release": 78}),
+        "Chic chorus": ("Glossy moving highs over a clean disco pulse", {"Chorus": 35, "Treble": 2, "Middle": -1, "Ratio": 2.5, "Release": 85}),
+    },
+    "Rock & punk": {
+        "Pick-driven punk": ("Dry, bright pick attack with a little grind", {"Drive": 9, "Cabinet": 26, "Middle": 2.5, "Treble": 2, "Tightness": 24}),
+        "Tube rock": ("Thick low mids and rounded overdrive", {"Drive": 12, "Cabinet": 55, "Bass": 1, "Middle": 2, "Treble": -1.5}),
+        "Garage fuzz": ("A ragged, saturated edge for repeating riffs", {"Drive": 25, "Cabinet": 50, "Middle": 3, "Treble": -2}),
+        "Post-punk pulse": ("Chorused pick lines with a short echo", {"Bass": -1, "Middle": 2, "Chorus": 48, "Delay mix": 8, "Delay time": 155, "Feedback": 10}),
+    },
+    "Heavy & metal": {
+        "Modern metal clank": ("Firm low strings and bright, metallic attack", {"Drive": 17, "Tightness": 50, "Cabinet": 36, "Bass": 1, "Middle": 2.5, "Treble": 2}),
+        "Doom bass": ("Slow, thick distortion with a dark speaker sound", {"Drive": 30, "Cabinet": 82, "Bass": 3, "Middle": 1, "Treble": -4}),
+        "Thrash pick": ("Focused grit for rapid alternate picking", {"Drive": 14, "Tightness": 64, "Cabinet": 30, "Middle": 3.5, "Treble": 1.5}),
+        "Prog articulation": ("Controlled attack for stop-start low riffs", {"Drive": 7, "Tightness": 38, "Cabinet": 24, "Ratio": 2.5, "Attack": 24, "Release": 75, "Middle": 2}),
+    },
+    "Dub & space": {
+        "Roots dub": ("Deep, rounded notes with a very dark top", {"Bass": 3, "Middle": -2, "Treble": -10, "Cabinet": 65, "Ratio": 2}),
+        "Tape dub": ("Dark, spaced repeats for sparse lines", {"Treble": -6, "Cabinet": 44, "Delay mix": 21, "Delay time": 365, "Feedback": 34}),
+        "Ambient harmonics": ("Shimmering upper-register harmonics with long tails", {"Bass": -2, "Treble": 3, "Chorus": 42, "Reverb": 22, "Room size": 74, "Delay mix": 14, "Delay time": 420}),
+        "Chorus ballad": ("Warm, slowly moving sustained notes", {"Chorus": 58, "Middle": 1, "Treble": -1, "Reverb": 7, "Room size": 40, "Ratio": 1.8}),
+    },
+}
+for patches in BASS_LIBRARY.values():
+    PRESETS.update(patches)
+LIBRARIES = {"Guitar": PRESET_FAMILIES, "Bass": BASS_LIBRARY}
