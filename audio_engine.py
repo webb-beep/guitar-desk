@@ -61,6 +61,8 @@ class AcousticBody:
 class Tone:
     def __init__(self):
         self.comp = fx.Compressor()
+        self.input_comp = fx.Compressor(threshold_db=-31, ratio=5, attack_ms=1, release_ms=70)
+        self.smooth_input = False
         self.drive_hp = fx.HighpassFilter(cutoff_frequency_hz=85)
         self.tight_shelf = fx.LowShelfFilter(cutoff_frequency_hz=250)
         self.cab = fx.LowpassFilter(cutoff_frequency_hz=5200)
@@ -87,6 +89,10 @@ class Tone:
 
     def apply(self, v):
         self.bypass = bool(v.get("Bypass", False))
+        smooth = bool(v.get("Smooth input", False)) and not self.bypass
+        if smooth and not self.smooth_input:
+            self.input_comp.reset()
+        self.smooth_input = smooth
         self.trim = 10 ** (v["Input gain"] / 20)
         self.master = 10 ** (v["Master"] / 20)
         self.comp.threshold_db, self.comp.ratio = v["Threshold"], v["Ratio"]
@@ -160,6 +166,8 @@ class Tone:
     def render_effects(self, mono):
         if self.bypass:
             return mono
+        if self.smooth_input:
+            mono = self.input_comp(mono, RATE, reset=False)
         y = mono * self.trim
         if len(self.before):
             y = self.before(y, RATE, reset=False)

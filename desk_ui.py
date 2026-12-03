@@ -10,7 +10,7 @@ import sounddevice as sd
 from PySide6.QtCore import QPointF, QProcess, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import (
-    QAbstractSlider, QApplication, QComboBox, QDialog, QDialogButtonBox, QFrame,
+    QAbstractSlider, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame,
     QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMainWindow, QMessageBox, QPushButton, QScrollArea,
     QSizePolicy, QSlider, QStackedWidget, QTabBar, QVBoxLayout, QWidget,
@@ -393,6 +393,11 @@ class Studio(QMainWindow):
         self.detail.valueChanged.connect(self.update_detail)
         master_row.addWidget(self.detail,1)
         master_row.addWidget(self.detail_level)
+        self.smooth_input = QCheckBox("Smooth input jumps")
+        self.smooth_input.setToolTip("Soften large Line In peaks before the tone effects. Quiet notes keep their level. Amp direct bypasses this control.")
+        self.smooth_input.setChecked(self.monitor_prefs.get("smooth_input") is True)
+        self.smooth_input.toggled.connect(self.publish)
+        master_row.addWidget(self.smooth_input)
         edit.addWidget(master_card)
 
         route=QFrame()
@@ -586,7 +591,10 @@ class Studio(QMainWindow):
         read.setText(f"{prefix}{value:g}{'' if unit==':1' else ' '}{unit}")
 
     def publish(self):
-        self.engine.settings={**self.current,"Bypass":self.dry.isChecked(),"Instrument":self.instrument}
+        smooth = self.smooth_input.isChecked()
+        self.monitor_prefs["smooth_input"] = smooth
+        self.smooth_input.setEnabled(not self.dry.isChecked())
+        self.engine.settings={**self.current,"Bypass":self.dry.isChecked(),"Instrument":self.instrument,"Smooth input":smooth}
         key=self.preset_name
         title=key[1] if key else "Custom tone"
         desc=PRESETS[key[1]][0] if key and key[0]=="factory" else "Personal settings"
