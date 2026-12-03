@@ -283,13 +283,16 @@ class Studio(QMainWindow):
         self.search.setAccessibleName("Find a tone")
         self.search.setClearButtonEnabled(True)
         left.addWidget(self.search)
-        self.family_filter=QComboBox()
-        self.family_filter.setAccessibleName("Filter tone library")
-        self.family_filter.setToolTip("Show tones from one family. Your playing tone stays active.")
-        left.addWidget(self.family_filter)
+        self.active_family = None
+        self.back_to_groups = button("‹  Tone groups", "Browse groups for this instrument.", self.show_groups, "railSave")
+        left.addWidget(self.back_to_groups)
+        self.group_list = QListWidget()
+        self.group_list.setAccessibleName("Tone groups")
+        self.group_list.itemClicked.connect(self.open_group)
+        self.group_list.itemActivated.connect(self.open_group)
+        left.addWidget(self.group_list,1)
         self.selection=QListWidget()
         self.selection.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.family_filter.currentIndexChanged.connect(self.filter_library)
         self.search.textChanged.connect(self.filter_library)
         self.selection.currentItemChanged.connect(self.select)
         self.selection.itemClicked.connect(lambda item: self.select(item,None) if self.dry.isChecked() else None)
@@ -492,7 +495,7 @@ class Studio(QMainWindow):
         write_data(self.last_path, self.current)
         self.read_instrument(name)
         self.monitor_prefs["instrument"] = name
-        self.family_filter.setCurrentIndex(0)
+        self.active_family = None
         self.search.clear()
         self.fill_library()
         self.load(self.current | {"Master": master})
@@ -501,15 +504,14 @@ class Studio(QMainWindow):
         self.selection.blockSignals(True)
         self.selection.clear()
         self.rows.clear()
-        current_family = self.family_filter.currentData()
-        self.family_filter.blockSignals(True)
-        self.family_filter.clear()
-        self.family_filter.addItem("All tones")
+        self.group_list.clear()
         sections = [(family, "factory", names) for family, names in LIBRARIES[self.instrument].items()]
         if self.custom:
             sections.insert(0, ("My tones", "user", self.custom))
         for family, origin, names in sections:
-            self.family_filter.addItem(family, family)
+            group = QListWidgetItem(f"{family}  ({len(names)})")
+            group.setData(Qt.ItemDataRole.UserRole, family)
+            self.group_list.addItem(group)
             heading=QListWidgetItem(family)
             heading.setData(Qt.ItemDataRole.UserRole + 1, family)
             heading.setFlags(Qt.ItemFlag.NoItemFlags)
@@ -525,14 +527,27 @@ class Studio(QMainWindow):
                 entry.setToolTip(tone_tooltip(self.instrument, name, origin == "factory"))
                 self.selection.addItem(entry)
                 self.rows[origin,name]=entry
-        self.family_filter.setCurrentIndex(max(0,self.family_filter.findData(current_family)))
-        self.family_filter.blockSignals(False)
         self.selection.blockSignals(False)
         self.filter_library()
 
+    def show_groups(self):
+        self.active_family = None
+        self.search.clear()
+        self.filter_library()
+        self.group_list.setFocus()
+
+    def open_group(self, item):
+        self.active_family = item.data(Qt.ItemDataRole.UserRole)
+        self.filter_library()
+        self.back_to_groups.setFocus()
+
     def filter_library(self):
-        family=self.family_filter.currentData()
         words=self.search.text().casefold().split()
+        family=None if words else self.active_family
+        browsing=not words and family is None
+        self.group_list.setVisible(browsing)
+        self.selection.setVisible(not browsing)
+        self.back_to_groups.setVisible(not browsing)
         visible_families=set()
         for (origin, name), item in self.rows.items():
             group=item.data(Qt.ItemDataRole.UserRole + 1)
@@ -545,7 +560,7 @@ class Studio(QMainWindow):
             item=self.selection.item(row)
             if item.data(Qt.ItemDataRole.UserRole) is None:
                 item.setHidden(item.text() not in visible_families)
-        self.no_matches.setVisible(not visible_families)
+        self.no_matches.setVisible(not browsing and not visible_families)
 
     def select(self,item,previous):
         if item and (key:=item.data(Qt.ItemDataRole.UserRole)):
@@ -629,7 +644,8 @@ class Studio(QMainWindow):
         self.custom=updated
         self.search.clear()
         self.fill_library()
-        self.family_filter.setCurrentIndex(self.family_filter.findData("My tones"))
+        self.active_family="My tones"
+        self.filter_library()
         self.load(self.current,("user",name))
 
     def update_detail(self,value):

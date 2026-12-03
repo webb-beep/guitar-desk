@@ -98,6 +98,7 @@ class Tone:
         self.comp.threshold_db, self.comp.ratio = v["Threshold"], v["Ratio"]
         self.comp.attack_ms, self.comp.release_ms = v["Attack"], v["Release"]
         drive = v["Drive"]
+        self.fuzz = v.get("Fuzz", 0) / 100
         self.drive_gain = 10 ** (drive / 20)
         # Match the level of a moderate pluck across drive settings.
         self.drive_level = 0.18 / math.tanh(0.18 * self.drive_gain)
@@ -172,7 +173,12 @@ class Tone:
         if len(self.before):
             y = self.before(y, RATE, reset=False)
         if self.drive_gain > 1.0:
-            y = np.tanh(y * self.drive_gain) * self.drive_level
+            driven = y * self.drive_gain
+            y = np.tanh(driven)
+            if self.fuzz:
+                hard = np.clip(driven * 2.5, -1, 1)
+                y += self.fuzz * (hard - y)
+            y *= self.drive_level
         y = self.soundboard.process(y)
         if len(self.after):
             y = self.after(y, RATE, reset=False)

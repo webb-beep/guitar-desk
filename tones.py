@@ -9,6 +9,7 @@ GROUPS = {
         ("Treble", -15, 15, 0, "dB", "Shapes brightness above about 3.2 kHz. Turn down if the pick attack sounds sharp."),
         ("Master", -48, 0, -12, "dB", "Sets headphone playback level after all effects. Start low when changing tones.")],
     "Voicing": [
+        ("Fuzz", 0, 100, 0, "%", "Blends harder clipping into the drive sound for a grainier, more sustained note. Works when Drive is above zero."),
         ("Soundboard", 0, 100, 0, "%", "Adds resonances shaped like an acoustic guitar top. Turn up for a more woody response to a pluck."),
         ("Body size", 0, 100, 50, "%", "Shifts the soundboard resonances. Smaller values favor higher resonances; larger ones bring out the lower body tones."),
         ("Tightness", 0, 100, 0, "%", "Trims bass going into the drive stage. Increase it for more defined palm mutes with high gain."),
@@ -86,27 +87,52 @@ PRESETS = {
         "Drive": 13, "Tightness": 30, "Cabinet": 36, "Bass": -1.5,
         "Middle": 2.5, "Treble": -0.5, "Reverb": 4, "Room size": 24}),
     "Classic heavy": ("British-style midrange bite for harmonized riffs", {
-        "Drive": 17, "Tightness": 34, "Cabinet": 44, "Bass": -1, "Middle": 2.5,
+        "Input gain": 8, "Drive": 25, "Fuzz": 12, "Tightness": 34, "Cabinet": 44, "Bass": -1, "Middle": 2.5,
         "Treble": 0.5, "Reverb": 5, "Room size": 32}),
     "Thrash rhythm": ("Fast, dry downstrokes with a lean, scooped midrange", {
-        "Drive": 25, "Tightness": 81, "Cabinet": 52, "Bass": 0.5, "Middle": -3,
+        "Input gain": 12, "Drive": 33, "Fuzz": 36, "Tightness": 75, "Cabinet": 52, "Bass": 0.5, "Middle": -2,
         "Treble": 1.5}),
     "Doom stack": ("Heavy, slow chords with loose lows and a dark cabinet", {
-        "Drive": 32, "Tightness": 8, "Cabinet": 89, "Bass": 2, "Middle": 1.5,
+        "Input gain": 9, "Drive": 35, "Fuzz": 78, "Tightness": 8, "Cabinet": 89, "Bass": 2, "Middle": 1.5,
         "Treble": -3.5, "Reverb": 6, "Room size": 54, "Damping": 78}),
     "Death metal grind": ("Dense, snarling mids behind a firm palm mute", {
-        "Drive": 30, "Tightness": 68, "Cabinet": 78, "Bass": 0.5, "Middle": 2,
+        "Input gain": 10, "Drive": 34, "Fuzz": 50, "Tightness": 68, "Cabinet": 78, "Bass": 0.5, "Middle": 2,
         "Treble": -0.5}),
     "Progressive chug": ("Tight low-string transients for syncopated riffs", {
-        "Drive": 21, "Tightness": 96, "Cabinet": 60, "Bass": -1.5, "Middle": 1.5,
+        "Input gain": 12, "Drive": 30, "Fuzz": 20, "Tightness": 83, "Cabinet": 60, "Bass": -1.5, "Middle": 1.5,
         "Treble": 1}),
     "Black metal tremolo": ("Lean bass and a bright, distant wash for fast single notes", {
-        "Drive": 27, "Tightness": 72, "Cabinet": 28, "Bass": -3.5, "Middle": -2,
+        "Input gain": 9, "Drive": 32, "Fuzz": 55, "Tightness": 72, "Cabinet": 28, "Bass": -3.5, "Middle": -2,
         "Treble": 2, "Reverb": 16, "Room size": 70, "Damping": 34}),
     "Melodic metal lead": ("Forward, sustained single notes with a trailing echo", {
-        "Drive": 24, "Tightness": 44, "Cabinet": 63, "Bass": -1.5, "Middle": 3,
+        "Input gain": 8, "Drive": 32, "Fuzz": 16, "Tightness": 44, "Cabinet": 63, "Bass": -1.5, "Middle": 3,
         "Treble": -1, "Delay mix": 16, "Delay time": 340, "Feedback": 24,
         "Reverb": 8, "Room size": 48}),
+    "Sludge fuzz": ("Slow riffs with a thick, ragged edge and almost no room tail", {
+        "Input gain": 12, "Drive": 36, "Fuzz": 96, "Cabinet": 74, "Bass": 2, "Middle": 3, "Treble": -2}),
+    "Industrial teeth": ("Clipped, mid-forward stabs with a short metallic repeat", {
+        "Input gain": 10, "Drive": 34, "Fuzz": 86, "Tightness": 62, "Cabinet": 48,
+        "Middle": 3, "Treble": 1, "Delay mix": 12, "Delay time": 57, "Feedback": 12}),
+    "Metalcore stop-start": ("Focused palm mutes with a dry cutoff when the strings are muted", {
+        "Input gain": 13, "Drive": 31, "Fuzz": 32, "Tightness": 91, "Cabinet": 55,
+        "Bass": 1, "Middle": 0.5, "Treble": 2}),
+    "Clear horizon": ("Clean pick attack out front, with a soft halo behind each note", {
+        "Chorus": 24, "Delay mix": 15, "Delay time": 370, "Feedback": 27,
+        "Reverb": 12, "Room size": 75, "Damping": 62}),
+    "Tidal chorus": ("Deep chorus on ringing chords with just a little room", {
+        "Chorus": 100, "Middle": -1, "Treble": 1.5, "Reverb": 9, "Room size": 45}),
+    "Empty cathedral": ("A single pluck hangs in a huge bright hall", {
+        "Bass": -2, "Reverb": 51, "Room size": 98, "Damping": 32}),
+    "Orbital repeats": ("Long distinct echoes circle a clean, lightly chorused note", {
+        "Chorus": 35, "Delay mix": 49, "Delay time": 620, "Feedback": 68,
+        "Reverb": 16, "Room size": 76, "Damping": 58}),
+    "Velvet nebula": ("Dark, heavily modulated chords dissolve into overlapping trails", {
+        "Treble": -3, "Bass": -2, "Chorus": 92, "Delay mix": 42, "Delay time": 475,
+        "Feedback": 60, "Reverb": 44, "Room size": 97, "Damping": 78}),
+    "Shoegaze bloom": ("Fuzzy sustained chords spreading into a broad chorus and reverb wash", {
+        "Input gain": 6, "Drive": 22, "Fuzz": 38, "Cabinet": 32, "Bass": -2,
+        "Chorus": 74, "Delay mix": 29, "Delay time": 315, "Feedback": 48,
+        "Reverb": 38, "Room size": 89, "Damping": 61}),
 }
 
 PRESET_FAMILIES = {
@@ -116,7 +142,10 @@ PRESET_FAMILIES = {
     "Rhythm": ("Glass rhythm", "Disco chops", "Reggae skank", "Post-punk chorus",
                "Country slapback", "Indie crunch"),
     "Metal": ("Classic heavy", "Thrash rhythm", "Doom stack", "Death metal grind",
-              "Progressive chug", "Black metal tremolo", "Melodic metal lead"),
+              "Progressive chug", "Black metal tremolo", "Melodic metal lead",
+              "Sludge fuzz", "Industrial teeth", "Metalcore stop-start"),
+    "Ethereal": ("Clear horizon", "Tidal chorus", "Empty cathedral", "Orbital repeats",
+                 "Velvet nebula", "Shoegaze bloom"),
     "Drive & echo": ("Edge of breakup", "Wide lead", "Tape echo"),
 }
 
@@ -172,6 +201,9 @@ STRAT_POSITIONS = {
     5: "bridge pickup, all the way toward the bridge",
 }
 GUITAR_PICKUPS = {
+    "Sludge fuzz": 1, "Industrial teeth": 5, "Metalcore stop-start": 5,
+    "Clear horizon": 2, "Tidal chorus": 4, "Empty cathedral": 1,
+    "Orbital repeats": 3, "Velvet nebula": 2, "Shoegaze bloom": 5,
     "Clear electric": 2, "Direct Strat": 1, "Even clean": 2,
     "Fusion clean": 1, "Hollow jazz": 1, "Chorus fusion": 2,
     "Acoustic studio": 2, "Dreadnought strum": 3, "Concert steel": 4,
