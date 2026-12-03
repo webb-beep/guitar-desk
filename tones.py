@@ -15,6 +15,11 @@ GROUPS = {
         ("Tightness", 0, 100, 0, "%", "Trims bass going into the drive stage. Increase it for more defined palm mutes with high gain."),
         ("Cabinet", 0, 100, 0, "%", "Shapes the speaker sound of a driven tone. Adjust it to change the low-mid weight and high-frequency bite."),
         ("Chorus", 0, 100, 0, "%", "Blends a slowly modulated copy with the original guitar. Try a little for shimmering clean chords.")],
+    "Strings": [
+        ("Octave string", 0, 100, 0, "%", "Layer a voice one octave up over the original pick attack. Try a little for a 12-string or more for mandolin-like lines."),
+        ("Twin strings", 0, 100, 0, "%", "Blend a short, slightly detuned second voice with each note for paired strings."),
+        ("Banjo head", 0, 100, 0, "%", "Bring out hollow drumhead resonances and trim the low end for a banjo-like snap."),
+        ("Shorten ring", 0, 100, 0, "%", "Keep the start of each pluck and pull down the sustained part. Useful for rolls and short mandolin chops.")],
     "Dynamics": [
         ("Threshold", -60, 0, -22, "dB", "Notes above this level start to be turned down. Lower it to compress more of the note. Quiet notes can pass below it."),
         ("Ratio", 1, 12, 1, ":1", "At 2:1, a steady note 6 dB over threshold comes out about 3 dB over. At 1:1 the compressor is bypassed."),
@@ -32,6 +37,22 @@ DEFAULT = {n: initial for items in GROUPS.values() for n, _, _, initial, _, _ in
 # Every patch starts from a clean signal at the same master level.
 PRESETS = {
     "Clear electric": ("Uncolored, dry electric", {}),
+    "Five-string roll": ("Bright banjo-style snap for alternating finger rolls; pick near the bridge", {
+        "Banjo head": 90, "Shorten ring": 86, "Treble": 2, "Room size": 16, "Reverb": 3}),
+    "Open-back frailing": ("A rounder, woody banjo voice for brushed chords and thumb accents", {
+        "Banjo head": 64, "Shorten ring": 68, "Soundboard": 48, "Body size": 18,
+        "Treble": -2, "Reverb": 5, "Room size": 21}),
+    "Twelve-string jangle": ("A bright octave course over the original strings for ringing open chords", {
+        "Octave string": 43, "Twin strings": 38, "Bass": -1.5, "Treble": 2, "Reverb": 5}),
+    "Twelve-string folk": ("A gentler octave shimmer with a woody steel-string body for arpeggios", {
+        "Octave string": 30, "Twin strings": 24, "Soundboard": 54, "Body size": 62,
+        "Body": 28, "Reverb": 5, "Room size": 32}),
+    "Mandolin chop": ("A high, doubled voice with a short bark; try clipped offbeat chords", {
+        "Octave string": 87, "Twin strings": 58, "Shorten ring": 83,
+        "Bass": -6, "Middle": 2, "Soundboard": 33, "Body size": 6}),
+    "Mandolin tremolo": ("A singing pair of bright strings for repeated picking on the upper frets", {
+        "Octave string": 72, "Twin strings": 72, "Shorten ring": 24, "Bass": -5,
+        "Treble": 1.5, "Soundboard": 40, "Body size": 12, "Reverb": 8, "Room size": 37}),
     "Acoustic studio": ("Bright strings, light body resonance", {
         "Body": 75, "Bass": -1.5, "Middle": -1, "Treble": 2, "Reverb": 5, "Room size": 27}),
     "Fusion clean": ("Clear attack, a little warmth and space", {
@@ -136,6 +157,8 @@ PRESETS = {
 }
 
 PRESET_FAMILIES = {
+    "String instruments": ("Five-string roll", "Open-back frailing", "Twelve-string jangle",
+                           "Twelve-string folk", "Mandolin chop", "Mandolin tremolo"),
     "Clean & fusion": ("Clear electric", "Direct Strat", "Even clean", "Fusion clean", "Hollow jazz", "Chorus fusion"),
     "Acoustic": ("Acoustic studio", "Dreadnought strum", "Concert steel", "Parlor blues",
                  "Fingerstyle room", "Nylon-style fingerpick"),
@@ -201,6 +224,8 @@ STRAT_POSITIONS = {
     5: "bridge pickup, all the way toward the bridge",
 }
 GUITAR_PICKUPS = {
+    "Five-string roll": 5, "Open-back frailing": 3, "Twelve-string jangle": 4,
+    "Twelve-string folk": 2, "Mandolin chop": 5, "Mandolin tremolo": 3,
     "Sludge fuzz": 1, "Industrial teeth": 5, "Metalcore stop-start": 5,
     "Clear horizon": 2, "Tidal chorus": 4, "Empty cathedral": 1,
     "Orbital repeats": 3, "Velvet nebula": 2, "Shoegaze bloom": 5,

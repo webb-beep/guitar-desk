@@ -6,7 +6,7 @@ import pedalboard as fx
 import sounddevice as sd
 
 from quiet_monitor import QuietDetail
-from wave_send import WaveSend
+from wave_send import local_monitor_output
 
 
 RATE = 48000
@@ -58,6 +58,49 @@ class AcousticBody:
         return np.convolve(window, self.response, mode="valid")
 
 
+class OctaveCourse:
+    """Overlap double-speed grains, aligning the next grain with the previous tail."""
+    hop = 384
+
+    def __init__(self):
+        self.window = np.sin(np.arange(self.hop) * (np.pi / (2 * self.hop))) ** 2
+        self.window = self.window.astype(np.float32)
+        self.reset()
+
+    def reset(self):
+        self.history = np.zeros(4 * self.hop + 1024, dtype=np.float32)
+        self.tail = np.zeros(self.hop, dtype=np.float32)
+        self.ready = self.tail.copy()
+        self.pending = self.tail.copy()
+        self.offset = 0
+
+    def process(self, x):
+        out = np.empty_like(x)
+        pos = 0
+        while pos < len(x):
+            count = min(self.hop - self.offset, len(x) - pos)
+            end = self.offset + count
+            self.pending[self.offset:end] = x[pos:pos + count]
+            out[pos:pos + count] = self.ready[self.offset:end]
+            self.offset = end
+            pos += count
+            if end == self.hop:
+                self.history[:-self.hop] = self.history[self.hop:]
+                self.history[-self.hop:] = self.pending
+                candidates = self.history[::2]
+                reference = self.tail[:128]
+                region = candidates[:512 + len(reference)]
+                dots = np.correlate(region, reference)
+                energy = np.concatenate(([0.0], np.cumsum(region * region, dtype=np.float64)))
+                scores = dots / np.sqrt(energy[128:] - energy[:-128] + 1e-12)
+                start = int(np.argmax(scores))
+                grain = candidates[start:start + 2 * self.hop]
+                self.ready[:] = self.tail + self.window * (grain[:self.hop] - self.tail)
+                self.tail[:] = grain[self.hop:]
+                self.offset = 0
+        return out
+
+
 class Tone:
     def __init__(self):
         self.comp = fx.Compressor()
@@ -75,6 +118,16 @@ class Tone:
         self.box_cut = fx.PeakFilter(cutoff_frequency_hz=650, q=0.85)
         self.air = fx.HighShelfFilter(cutoff_frequency_hz=2800)
         self.soundboard = AcousticBody()
+        self.octave = OctaveCourse()
+        self.octave_mix = 0.0
+        self.course_filter = fx.LowpassFilter(cutoff_frequency_hz=6500)
+        self.twin = fx.Chorus(rate_hz=0.88, depth=0.12, centre_delay_ms=8, feedback=0, mix=0)
+        self.head_low = fx.PeakFilter(cutoff_frequency_hz=520, q=2.0)
+        self.head_high = fx.PeakFilter(cutoff_frequency_hz=1820, q=2.6)
+        self.skin_bass = fx.LowShelfFilter(cutoff_frequency_hz=320)
+        self.damp = 0.0
+        self.pick_envelope = self.body_envelope = 0.0
+        self.pluck_gain = 1.0
         self.chorus = fx.Chorus(rate_hz=0.65, depth=0.26, centre_delay_ms=12, feedback=0.06, mix=0)
         self.bass = fx.LowShelfFilter(cutoff_frequency_hz=160)
         self.mid = fx.PeakFilter(cutoff_frequency_hz=800)
@@ -95,6 +148,21 @@ class Tone:
         self.smooth_input = smooth
         self.trim = 10 ** (v["Input gain"] / 20)
         self.master = 10 ** (v["Master"] / 20)
+        octave_mix = 0 if self.bypass else v.get("Octave string", 0) / 100
+        if octave_mix and not self.octave_mix:
+            self.octave.reset()
+            self.course_filter.reset()
+        self.octave_mix = octave_mix
+        self.twin.mix = 0.48 * v.get("Twin strings", 0) / 100
+        head = v.get("Banjo head", 0) / 100
+        self.head_low.gain_db = 7 * head
+        self.head_high.gain_db = 9 * head
+        self.skin_bass.gain_db = -11 * head
+        damp = 0 if self.bypass else v.get("Shorten ring", 0) / 100
+        if damp and not self.damp:
+            self.pick_envelope = self.body_envelope = 0.0
+            self.pluck_gain = 1.0
+        self.damp = damp
         self.comp.threshold_db, self.comp.ratio = v["Threshold"], v["Ratio"]
         self.comp.attack_ms, self.comp.release_ms = v["Attack"], v["Release"]
         drive = v["Drive"]
@@ -139,6 +207,10 @@ class Tone:
                 pre.append(self.drive_hp)
                 if tightness:
                     pre.append(self.tight_shelf)
+            if head:
+                post.extend((self.skin_bass, self.head_low, self.head_high))
+            if self.twin.mix:
+                post.append(self.twin)
             if drive or cabinet:
                 post.append(self.cab)
             if cabinet:
@@ -170,6 +242,21 @@ class Tone:
         if self.smooth_input:
             mono = self.input_comp(mono, RATE, reset=False)
         y = mono * self.trim
+        if self.damp:
+            for start in range(0, len(y), 32):
+                part = y[start:start + 32]
+                dt = len(part) / RATE
+                peak = float(np.max(np.abs(part)))
+                self.pick_envelope = max(peak, self.pick_envelope * math.exp(-dt / 0.012))
+                tau = 0.060 if self.pick_envelope > self.body_envelope else 0.13
+                self.body_envelope += (self.pick_envelope - self.body_envelope) * -math.expm1(-dt / tau)
+                attack = max(0, 1 - self.body_envelope / max(self.pick_envelope, 1e-9))
+                gain = 1 - self.damp * 0.9 * (1 - attack)
+                part *= np.linspace(self.pluck_gain, gain, len(part), dtype=np.float32)
+                self.pluck_gain = gain
+        if self.octave_mix:
+            upper = self.octave.process(self.course_filter(y, RATE, reset=False))
+            y = y * (1 - 0.78 * self.octave_mix) + upper * self.octave_mix
         if len(self.before):
             y = self.before(y, RATE, reset=False)
         if self.drive_gain > 1.0:
@@ -189,7 +276,7 @@ class AudioEngine:
     def __init__(self, settings):
         self.settings = settings
         self.route = None
-        self.wave = WaveSend()
+        self.extra_output = local_monitor_output()
         self.detail = QuietDetail(RATE)
         self.detail_db = 0.0
         self.stream = None
@@ -204,22 +291,6 @@ class AudioEngine:
     @property
     def active(self):
         return self.stream is not None and self.stream.active
-
-    @property
-    def send_active(self):
-        return self.wave.active
-
-    @property
-    def send_error(self):
-        return self.wave.error
-
-    def start_send(self):
-        if not self.active or self.route is None:
-            raise RuntimeError("Start monitoring your guitar before enabling its send.")
-        self.wave.start(*self.route)
-
-    def stop_send(self):
-        self.wave.stop()
 
     def set_quiet_detail(self, db):
         self.detail_db = min(18.0, max(0.0, float(db)))
@@ -257,7 +328,8 @@ class AudioEngine:
                     raise
 
     def stop(self):
-        self.stop_send()
+        if self.extra_output:
+            self.extra_output.stop()
         self.route = None
         if self.stream is not None:
             self.stream.close()
@@ -290,8 +362,8 @@ class AudioEngine:
                     y[hot] = np.sign(y[hot]) * (0.88 + 0.10 * np.tanh((level - 0.88) / 0.10))
                 outputs[:] = y[:, None]
             self.output_peak = max(self.output_peak, float(np.max(np.abs(outputs))))
-            if self.wave.accepting:
-                self.wave.push(outputs)
+            if self.extra_output and self.extra_output.accepting:
+                self.extra_output.push(outputs)
         except Exception as exc:
             self.error = str(exc)
             outputs.fill(0)

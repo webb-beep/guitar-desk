@@ -436,28 +436,11 @@ class Studio(QMainWindow):
         grid.addWidget(button("Signal check","Find clipping, quiet-note loss and the source of monitoring delay.",self.signal_check),1,3)
         send_row=QHBoxLayout()
         send_row.setSpacing(8)
-        self.send_button=button("Discord send · Off","Send the final Guitar Desk headphone mix to Wave Link SFX, including effects, Quiet detail, and Master volume.",self.toggle_send)
-        self.send_button.setCheckable(True)
-        self.send_button.setEnabled(False)
-        send_row.addWidget(self.send_button)
-        send_level = QComboBox()
-        send_level.setAccessibleName("Discord guitar level")
-        send_level.setToolTip("Raise the guitar level for listeners. 0 dB matches the headphones. Higher levels soften loud peaks.")
-        for db in range(0, 19, 3):
-            send_level.addItem(f"Send {db:+d} dB", db)
-        selected = send_level.findData(self.monitor_prefs.get("send_gain_db", 6))
-        send_level.setCurrentIndex(selected if selected >= 0 else 2)
-        def apply_send_level():
-            db = send_level.currentData()
-            self.engine.wave.gain = 10 ** (db / 20)
-            self.monitor_prefs["send_gain_db"] = db
-        apply_send_level()
-        send_level.currentIndexChanged.connect(apply_send_level)
-        send_row.addWidget(send_level)
-        self.send_note=label("","sub")
-        self.send_note.setWordWrap(True)
-        send_row.addWidget(self.send_note,1)
-        send_row.addWidget(button("Rescan devices","Refresh audio devices after plugging in a headset. Any active Discord send will switch off.",self.rescan_devices))
+        if self.engine.extra_output:
+            self.engine.extra_output.attach(self, send_row)
+        else:
+            send_row.addStretch()
+        send_row.addWidget(button("Rescan devices","Refresh audio devices after plugging in a headset.",self.rescan_devices))
         self.update_button = button("Check for updates", "Download the latest Guitar Desk from GitHub. You can keep playing during the update.", self.check_updates)
         send_row.addWidget(self.update_button)
         grid.addLayout(send_row,2,0,1,4)
@@ -687,37 +670,6 @@ class Studio(QMainWindow):
             error = bytes(self.updater.readAllStandardError()).decode(errors="replace").strip()
             QMessageBox.warning(self, "Guitar Desk updates", "The update could not finish.\n" + error[-600:])
 
-    def set_send_state(self,active,message=""):
-        self.send_button.setChecked(active)
-        self.send_button.setText("Discord send · On" if active else "Discord send · Off")
-        self.send_note.setText(message)
-
-    def confirm_first_send(self):
-        choice = QMessageBox.question(
-            self, "Discord guitar send", "Send your guitar to Wave Link SFX?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
-        )
-        return choice == QMessageBox.StandardButton.Yes
-
-    def toggle_send(self,checked):
-        if not checked:
-            self.engine.stop_send()
-            self.set_send_state(False)
-            return
-        self.set_send_state(False)
-        if not self.monitor_prefs.get("send_setup_seen") and not self.confirm_first_send():
-            return
-        try:
-            self.engine.start_send()
-            if not self.engine.send_active:
-                raise RuntimeError(self.engine.send_error or "Wave Link did not open the send.")
-        except Exception as exc:
-            self.set_send_state(False,str(exc))
-            return
-        self.monitor_prefs["send_setup_seen"]=True
-        self.set_send_state(True,"Sending the headphone mix to Wave Link SFX.")
-
     def signal_check(self):
         dlg=QDialog(self)
         dlg.setWindowTitle("Signal check")
@@ -735,7 +687,7 @@ class Studio(QMainWindow):
         timer.timeout.connect(update_levels)
         timer.start(100)
         for title,desc in [
-            ("1   Set the input level","Strum your hardest chord. Aim for peaks between −12 and −6 dBFS. If Line In hits its ceiling, lower the level feeding the jack. On this Realtek input, Windows recording volume can hide clipping that has already happened. Master controls the final mix going to headphones and any active Discord send."),
+            ("1   Set the input level","Strum your hardest chord. Aim for peaks between −12 and −6 dBFS. If Line In hits its ceiling, lower the level feeding the jack. On this Realtek input, Windows recording volume can hide clipping that has already happened. Master controls the final mix going to headphones."),
             ("2   Compare a quiet pluck","Turn on Amp direct and pluck softly. If the input meter stays quiet, compare with wired headphones directly in the Fender and check Line In processing. If the meter follows the note but the headset cuts out, compare another headphone output."),
             ("3   Check playback latency","The live readout estimates driver buffering from Line In to the output. A wireless headset can add time beyond this figure. A wired output provides a useful comparison.")]:
             v.addWidget(label(title,"controlName"))
@@ -811,7 +763,8 @@ class Studio(QMainWindow):
             self.stream_requested=True
             self.last_error=""
             self.transport.setText("Stop monitoring")
-            self.send_button.setEnabled(True)
+            if self.engine.extra_output:
+                self.engine.extra_output.monitoring(True)
             self.setWindowTitle("Guitar Desk — Monitoring")
         except Exception as e:
             self.stop()
@@ -820,9 +773,8 @@ class Studio(QMainWindow):
 
     def stop(self):
         self.stream_requested=False
-        self.engine.stop_send()
-        self.set_send_state(False)
-        self.send_button.setEnabled(False)
+        if self.engine.extra_output:
+            self.engine.extra_output.monitoring(False)
         self.engine.stop()
         self.transport.setText("Start monitoring")
         self.setWindowTitle("Guitar Desk")
@@ -830,10 +782,8 @@ class Studio(QMainWindow):
         self.feedback.clear()
 
     def refresh(self):
-        if self.send_button.isChecked() and not self.engine.send_active:
-            message=self.engine.send_error or "The Wave Link send stopped."
-            self.engine.stop_send()
-            self.set_send_state(False,message)
+        if self.engine.extra_output:
+            self.engine.extra_output.refresh()
         if self.stream_requested and not self.engine.active:
             msg=self.engine.error or "The audio device stopped. Check the connection and restart monitoring."
             self.stop()
