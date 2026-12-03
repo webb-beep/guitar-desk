@@ -418,6 +418,20 @@ class Studio(QMainWindow):
         self.send_button.setCheckable(True)
         self.send_button.setEnabled(False)
         send_row.addWidget(self.send_button)
+        send_level = QComboBox()
+        send_level.setAccessibleName("Discord guitar level")
+        send_level.setToolTip("Raise the guitar level for listeners. 0 dB matches the headphones. Higher levels soften loud peaks.")
+        for db in range(0, 19, 3):
+            send_level.addItem(f"Send {db:+d} dB", db)
+        selected = send_level.findData(self.monitor_prefs.get("send_gain_db", 6))
+        send_level.setCurrentIndex(selected if selected >= 0 else 2)
+        def apply_send_level():
+            db = send_level.currentData()
+            self.engine.wave.gain = 10 ** (db / 20)
+            self.monitor_prefs["send_gain_db"] = db
+        apply_send_level()
+        send_level.currentIndexChanged.connect(apply_send_level)
+        send_row.addWidget(send_level)
         self.send_note=label("","sub")
         self.send_note.setWordWrap(True)
         send_row.addWidget(self.send_note,1)
@@ -578,7 +592,7 @@ class Studio(QMainWindow):
         self.updater = QProcess(self)
         self.updater.finished.connect(self.update_finished)
         self.updater.errorOccurred.connect(self.update_error)
-        self.updater.start(str(uv), ["run", "--no-project", "--managed-python", "--python", "3.14", str(ROOT / "packaging/manage.py"), str(uv)])
+        self.updater.start(str(uv), ["run", "--no-project", "--managed-python", "--python", "3.14.6", str(ROOT / "packaging/manage.py"), str(uv)])
 
     def update_error(self, error):
         if error == QProcess.ProcessError.FailedToStart:

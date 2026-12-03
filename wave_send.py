@@ -1,6 +1,7 @@
 """Independent, opt-in copy of the guitar signal to Elgato's virtual SFX input."""
 from collections import deque
 
+import numpy as np
 import sounddevice as sd
 
 
@@ -52,6 +53,7 @@ class WaveSend:
         self._stream = None
         self._buffer = None
         self._error = ""
+        self.gain = 1.0
 
     @staticmethod
     def target():
@@ -91,6 +93,7 @@ class WaveSend:
         def callback(out, frames, timing, status):
             try:
                 buffer.render(out)
+                self.apply_send_gain(out)
             except Exception as exc:
                 out.fill(0)
                 self._error = str(exc)
@@ -107,6 +110,19 @@ class WaveSend:
             raise
         self._stream = stream
         self._buffer = buffer
+
+    def apply_send_gain(self, out):
+        gain = self.gain
+        if gain == 1.0:
+            return
+        out *= gain
+        # Apply the same peak protection to both channels to preserve stereo position.
+        peaks = np.max(np.abs(out), axis=1)
+        hot = peaks > 0.88
+        if np.any(hot):
+            level = peaks[hot]
+            ceiling = 0.88 + 0.10 * np.tanh((level - 0.88) / 0.10)
+            out[hot] *= (ceiling / level)[:, None]
 
     def push(self, output_frames):
         buffer = self._buffer

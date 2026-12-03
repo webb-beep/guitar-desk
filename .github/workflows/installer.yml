@@ -19,6 +19,19 @@ jobs:
       - name: Compile the installer
         shell: pwsh
         run: ./packaging/build.ps1
+      - name: Test Windows setup before publishing
+        shell: pwsh
+        run: |
+          $setup = Start-Process ./dist/GuitarDeskSetup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/LOG=wizard-test.log' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) {
+            Get-Content wizard-test.log -Tail 25 -ErrorAction Continue
+            Get-Content "$env:LOCALAPPDATA/GuitarDesk/setup-output.log" -Tail 25 -ErrorAction Continue
+            throw "Installer exited with $($setup.ExitCode)"
+          }
+          $root = "$env:LOCALAPPDATA/GuitarDesk"
+          $revision = (Get-Content "$root/current.txt" -Raw).Trim()
+          if (!$revision.StartsWith("$env:GITHUB_SHA-")) { throw "Unexpected installed revision $revision" }
+          if (!(Test-Path "$env:LOCALAPPDATA/Programs/Guitar Desk/GuitarDesk.exe")) { throw "Launcher missing" }
       - name: Publish download
         shell: pwsh
         env:

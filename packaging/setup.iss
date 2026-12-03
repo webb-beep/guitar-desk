@@ -29,7 +29,8 @@ Type: files; Name: "{localappdata}\GuitarDesk\current.txt"
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ToolsDir, UV, Root, Args: String;
-  Code: Integer;
+  Code, I: Integer;
+  Captured: TExecOutput;
 begin
   Root := ExpandConstant('{localappdata}\GuitarDesk');
   ToolsDir := Root + '\tools';
@@ -45,9 +46,14 @@ begin
     end;
     ExtractTemporaryFile('manage.py');
     WizardForm.StatusLabel.Caption := 'Installing Guitar Desk and its audio components...';
-    Args := 'run --no-project --managed-python --python 3.14 "' + ExpandConstant('{tmp}\manage.py') + '" "' + UV + '"';
-    if not Exec(UV, Args, Root, SW_SHOW, ewWaitUntilTerminated, Code) or (Code <> 0) then
-      Result := 'Guitar Desk could not finish downloading or checking its components. Check your connection and retry. Details are in ' + Root + '\install.log';
+    Args := 'run --no-project --managed-python --python 3.14.6 "' + ExpandConstant('{tmp}\manage.py') + '" "' + UV + '"';
+    if not ExecAndCaptureOutput(UV, Args, Root, SW_SHOWNORMAL, ewWaitUntilTerminated, Code, Captured) then
+      RaiseException('Windows could not start the Python installer: ' + SysErrorMessage(Code));
+    SaveStringToFile(Root + '\setup-output.log', '', False);
+    for I := 0 to GetArrayLength(Captured.StdErr) - 1 do
+      SaveStringToFile(Root + '\setup-output.log', Captured.StdErr[I] + #13#10, True);
+    if Code <> 0 then
+      Result := 'Audio component setup failed (exit ' + IntToStr(Code) + '). Details: ' + Root + '\setup-output.log';
   except
     Result := GetExceptionMessage;
   end;

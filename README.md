@@ -8,6 +8,18 @@ Download and run [GuitarDeskSetup.exe](https://github.com/webb-beep/guitar-desk/
 
 Click **Check for updates** to install changes published on the `main` branch. Keep playing while the update downloads. After a successful update, close Guitar Desk and open it again from Start. Your saved tones and routing preferences stay in your per-user settings folder.
 
+## First session
+
+Connect the amp’s headphone output to the computer’s line input. Start with the amp volume low. In Guitar Desk, select the physical guitar input and the headphones you want to use, then start monitoring. **Amp direct** lets you hear the incoming signal. Switch it off to play through a preset.
+
+## Share guitar in Discord
+
+With a Wave:3 and Wave Link, include the SFX channel in MicrophoneFX and select **Wave Link MicrophoneFX** as Discord’s input. Turn on **Discord send** in Guitar Desk. The send includes your guitar effects and starts at **+6 dB**. Use the adjacent send level to balance guitar against voice for listeners. Choose **0 dB** for the headphone signal at its original level.
+
+## If setup stops
+
+Download a fresh copy of the installer from the link above. If it reports an audio component setup error, open `%LOCALAPPDATA%\GuitarDesk\setup-output.log` and share the error at the end. If Windows stops the installer before the wizard opens, the exact Windows message helps distinguish that from a download or component error.
+
 ## Build the installer
 
 On Windows x64 with Inno Setup 6.5 or newer, run `packaging\build.ps1`. The result is `dist\GuitarDeskSetup.exe`. The same installer fetches future revisions from GitHub.
