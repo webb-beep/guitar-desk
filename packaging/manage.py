@@ -47,7 +47,8 @@ def install(uv):
                     path.parent.mkdir(exist_ok=True)
                     path.write_bytes(bundle.read(f"guitar-desk-{revision}/{name}"))
         python = app / "env/Scripts/python.exe"
-        subprocess.run([uv, "venv", app / "env", "--python", sys._base_executable], check=True)
+        # Windows Setup may reject junctions in a managed Python environment.
+        subprocess.run([sys._base_executable, "-m", "venv", "--copies", "--without-pip", app / "env"], check=True)
         subprocess.run([uv, "pip", "install", "--python", python, "-r", app / "requirements.txt"], check=True)
         subprocess.run([python, "-c", "import desk_ui, sounddevice; sounddevice.query_hostapis()"], cwd=app, check=True)
         pending = CURRENT.with_suffix(".tmp")
