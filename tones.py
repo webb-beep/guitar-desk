@@ -38,7 +38,7 @@ DEFAULT = {n: initial for items in GROUPS.values() for n, _, _, initial, _, _ in
 PRESETS = {
     "Clear electric": ("Uncolored, dry electric", {}),
     "Five-string roll": ("Bright banjo-style snap for alternating finger rolls; pick near the bridge", {
-        "Banjo head": 90, "Shorten ring": 86, "Treble": 2, "Room size": 16, "Reverb": 3}),
+        "Banjo head": 95, "Shorten ring": 65, "Bass": -2, "Middle": 1, "Treble": 1, "Reverb": 0}),
     "Open-back frailing": ("A rounder, woody banjo voice for brushed chords and thumb accents", {
         "Banjo head": 64, "Shorten ring": 68, "Soundboard": 48, "Body size": 18,
         "Treble": -2, "Reverb": 5, "Room size": 21}),

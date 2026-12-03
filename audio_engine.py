@@ -59,20 +59,48 @@ class AcousticBody:
 
 
 class OctaveCourse:
-    """Overlap double-speed grains, aligning the next grain with the previous tail."""
-    hop = 384
+    """Transpose each spectral peak and its neighbors as one voice, including chords."""
+    hop = 512
+    size = 4096
 
     def __init__(self):
-        self.window = np.sin(np.arange(self.hop) * (np.pi / (2 * self.hop))) ** 2
-        self.window = self.window.astype(np.float32)
+        self.window = np.hanning(self.size + 1)[:-1].astype(np.float32)
+        # Use the recent half for synthesis: resolve close guitar notes with
+        # the full analysis window while keeping the wet path delay at 43 ms.
+        half = self.size // 2
+        taper = np.hanning(half + 1)[:-1]
+        summed = (taper * self.window[half:]).reshape(-1, self.hop).sum(axis=0)
+        self.synthesis = (taper / np.tile(summed, half // self.hop)).astype(np.float32)
+        self.bins = np.arange(self.size // 4)
+        # Rotate the analysis phase reference to the center of the frame.
+        self.center_phase = np.where(np.arange(self.size // 2 + 1) % 2, -1, 1)
         self.reset()
 
     def reset(self):
-        self.history = np.zeros(4 * self.hop + 1024, dtype=np.float32)
-        self.tail = np.zeros(self.hop, dtype=np.float32)
-        self.ready = self.tail.copy()
-        self.pending = self.tail.copy()
+        self.history = np.zeros(self.size, dtype=np.float32)
+        self.overlap = np.zeros(len(self.synthesis), dtype=np.float32)
+        self.pending = np.zeros(self.hop, dtype=np.float32)
         self.offset = 0
+
+    def advance(self):
+        self.history[:-self.hop] = self.history[self.hop:]
+        self.history[-self.hop:] = self.pending
+        self.overlap[:-self.hop] = self.overlap[self.hop:]
+        self.overlap[-self.hop:] = 0
+        spectrum = np.fft.rfft(self.history * self.window) * self.center_phase
+        mag = np.abs(spectrum[:len(self.bins) + 1])
+        peaks = np.flatnonzero((mag[1:-1] > mag[:-2]) & (mag[1:-1] >= mag[2:])) + 1
+        if not len(peaks):
+            return
+        # Shift each lobe by its own peak frequency. Doubling the center phase
+        # keeps the octave coherent from one overlapping frame to the next.
+        owners = peaks[np.searchsorted((peaks[:-1] + peaks[1:]) / 2, self.bins)]
+        dest = self.bins + owners
+        voice = spectrum[self.bins] * spectrum[owners] / np.maximum(mag[owners], 1e-15)
+        shifted = np.zeros_like(spectrum)
+        shifted[dest] = voice
+        frame = np.fft.irfft(shifted * self.center_phase)
+        self.overlap += frame[-len(self.synthesis):] * self.synthesis
 
     def process(self, x):
         out = np.empty_like(x)
@@ -80,25 +108,35 @@ class OctaveCourse:
         while pos < len(x):
             count = min(self.hop - self.offset, len(x) - pos)
             end = self.offset + count
+            out[pos:pos + count] = self.overlap[self.offset:end]
             self.pending[self.offset:end] = x[pos:pos + count]
-            out[pos:pos + count] = self.ready[self.offset:end]
             self.offset = end
             pos += count
             if end == self.hop:
-                self.history[:-self.hop] = self.history[self.hop:]
-                self.history[-self.hop:] = self.pending
-                candidates = self.history[::2]
-                reference = self.tail[:128]
-                region = candidates[:512 + len(reference)]
-                dots = np.correlate(region, reference)
-                energy = np.concatenate(([0.0], np.cumsum(region * region, dtype=np.float64)))
-                scores = dots / np.sqrt(energy[128:] - energy[:-128] + 1e-12)
-                start = int(np.argmax(scores))
-                grain = candidates[start:start + 2 * self.hop]
-                self.ready[:] = self.tail + self.window * (grain[:self.hop] - self.tail)
-                self.tail[:] = grain[self.hop:]
+                self.advance()
                 self.offset = 0
         return out
+
+
+class BanjoHead:
+    """Short parallel membrane modes and bridge reflections driven by the strings."""
+    def __init__(self):
+        time = np.arange(round(0.048 * RATE)) / RATE
+        impulse = np.zeros_like(time)
+        for hz, decay, strength in ((292, .014, 3.5), (486, .012, 5.2),
+                                    (754, .009, 3.8), (1128, .007, 2.9),
+                                    (1760, .005, 3.6), (2610, .0035, 1.9)):
+            impulse += strength / (RATE * decay) * np.exp(-time / decay) * np.cos(2 * np.pi * hz * time)
+        impulse[-128:] *= np.linspace(1, 0, 128)
+        impulse[37] -= .32
+        impulse[81] += .19
+        self.impulse = impulse.astype(np.float32)
+        self.history = np.zeros(len(impulse) - 1, dtype=np.float32)
+
+    def process(self, x, amount):
+        history = np.concatenate((self.history, x))
+        self.history[:] = history[-len(self.history):]
+        return x * (1 - .25 * amount) + amount * np.convolve(history, self.impulse, mode="valid")
 
 
 class Tone:
@@ -122,12 +160,13 @@ class Tone:
         self.octave_mix = 0.0
         self.course_filter = fx.LowpassFilter(cutoff_frequency_hz=6500)
         self.twin = fx.Chorus(rate_hz=0.88, depth=0.12, centre_delay_ms=8, feedback=0, mix=0)
-        self.head_low = fx.PeakFilter(cutoff_frequency_hz=520, q=2.0)
-        self.head_high = fx.PeakFilter(cutoff_frequency_hz=1820, q=2.6)
+        self.membrane = BanjoHead()
+        self.head_mix = 0.0
         self.skin_bass = fx.LowShelfFilter(cutoff_frequency_hz=320)
         self.damp = 0.0
-        self.pick_envelope = self.body_envelope = 0.0
-        self.pluck_gain = 1.0
+        self.fast_power = fx.LowpassFilter(cutoff_frequency_hz=26)
+        self.slow_power = fx.LowpassFilter(cutoff_frequency_hz=2.5)
+        self.gain_filter = fx.LowpassFilter(cutoff_frequency_hz=35)
         self.chorus = fx.Chorus(rate_hz=0.65, depth=0.26, centre_delay_ms=12, feedback=0.06, mix=0)
         self.bass = fx.LowShelfFilter(cutoff_frequency_hz=160)
         self.mid = fx.PeakFilter(cutoff_frequency_hz=800)
@@ -155,13 +194,14 @@ class Tone:
         self.octave_mix = octave_mix
         self.twin.mix = 0.48 * v.get("Twin strings", 0) / 100
         head = v.get("Banjo head", 0) / 100
-        self.head_low.gain_db = 7 * head
-        self.head_high.gain_db = 9 * head
+        if head and not self.head_mix:
+            self.membrane.history.fill(0)
+        self.head_mix = head
         self.skin_bass.gain_db = -11 * head
         damp = 0 if self.bypass else v.get("Shorten ring", 0) / 100
         if damp and not self.damp:
-            self.pick_envelope = self.body_envelope = 0.0
-            self.pluck_gain = 1.0
+            for follower in (self.fast_power, self.slow_power, self.gain_filter):
+                follower.reset()
         self.damp = damp
         self.comp.threshold_db, self.comp.ratio = v["Threshold"], v["Ratio"]
         self.comp.attack_ms, self.comp.release_ms = v["Attack"], v["Release"]
@@ -208,7 +248,7 @@ class Tone:
                 if tightness:
                     pre.append(self.tight_shelf)
             if head:
-                post.extend((self.skin_bass, self.head_low, self.head_high))
+                post.append(self.skin_bass)
             if self.twin.mix:
                 post.append(self.twin)
             if drive or cabinet:
@@ -243,17 +283,14 @@ class Tone:
             mono = self.input_comp(mono, RATE, reset=False)
         y = mono * self.trim
         if self.damp:
-            for start in range(0, len(y), 32):
-                part = y[start:start + 32]
-                dt = len(part) / RATE
-                peak = float(np.max(np.abs(part)))
-                self.pick_envelope = max(peak, self.pick_envelope * math.exp(-dt / 0.012))
-                tau = 0.060 if self.pick_envelope > self.body_envelope else 0.13
-                self.body_envelope += (self.pick_envelope - self.body_envelope) * -math.expm1(-dt / tau)
-                attack = max(0, 1 - self.body_envelope / max(self.pick_envelope, 1e-9))
-                gain = 1 - self.damp * 0.9 * (1 - attack)
-                part *= np.linspace(self.pluck_gain, gain, len(part), dtype=np.float32)
-                self.pluck_gain = gain
+            power = y * y
+            fast = self.fast_power(power, RATE, reset=False)
+            slow = self.slow_power(power, RATE, reset=False)
+            # A continuous power ratio preserves the attack. Smooth the reduction
+            # itself so low strings and beating chords cannot chatter the gain.
+            reduction = np.clip(3 * slow / (fast + slow + 1e-15), 0, 1)
+            reduction = self.gain_filter(reduction, RATE, reset=False)
+            y *= 1 - .80 * self.damp * reduction
         if self.octave_mix:
             upper = self.octave.process(self.course_filter(y, RATE, reset=False))
             y = y * (1 - 0.78 * self.octave_mix) + upper * self.octave_mix
@@ -266,6 +303,8 @@ class Tone:
                 hard = np.clip(driven * 2.5, -1, 1)
                 y += self.fuzz * (hard - y)
             y *= self.drive_level
+        if self.head_mix:
+            y = self.membrane.process(y, self.head_mix)
         y = self.soundboard.process(y)
         if len(self.after):
             y = self.after(y, RATE, reset=False)
